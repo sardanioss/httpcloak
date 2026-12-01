@@ -196,7 +196,9 @@ type Request struct {
 	// still written for you, because they are protocol framing rather than
 	// caller headers. Connection is not: a capture that carries none cannot
 	// have one added back, and HTTP/1.1 keeps the connection alive by default
-	// anyway. List it yourself to send it.
+	// anyway. List it yourself to send it. On HTTP/1.1 a listed Host or
+	// Connection goes out at its listed position, and Host's value is always
+	// the request's host.
 	ExactHeaders []fingerprint.HeaderPair
 	Body         io.Reader // Streaming body for uploads
 	Timeout      time.Duration
