@@ -243,7 +243,9 @@ type Request struct {
 	// still written for you, because they are protocol framing rather than
 	// caller headers. Connection is not: a capture that carries none cannot
 	// have one added back, and HTTP/1.1 keeps the connection alive by default
-	// anyway, so nothing is lost by leaving it out.
+	// anyway, so nothing is lost by leaving it out. On HTTP/1.1 a listed Host
+	// or Connection goes out at its listed position, and Host's value is
+	// always the request's host.
 	ExactHeaders []fingerprint.HeaderPair
 
 	// TLSOnly is a per-request override for TLS-only mode.

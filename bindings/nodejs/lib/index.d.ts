@@ -382,7 +382,8 @@ export interface RequestOptions {
    *
    * Host on HTTP/1.1 and the pseudo-header block on HTTP/2 and HTTP/3 are
    * still written for you as protocol framing. Connection is not; list it
-   * yourself to send it.
+   * yourself to send it. On HTTP/1.1 a listed Host or Connection goes out at
+   * its listed position, and Host's value is always the request's host.
    *
    * Honoured by `request`, `requestSync` and `requestStream`. It is an escape
    * hatch: the caller takes on the entire request shape, including the headers

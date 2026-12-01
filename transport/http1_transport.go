@@ -1149,12 +1149,17 @@ func (t *HTTP1Transport) writeRequest(conn *http1Conn, req *http.Request) error 
 	}
 	fmt.Fprintf(conn.bw, "%s %s HTTP/1.1\r\n", req.Method, uri)
 
-	// Host header first (browser behavior)
-	host := req.Host
-	if host == "" {
-		host = req.URL.Host
+	exact := len(req.Header[exactHeadersKey]) > 0
+	hostListed := false
+	if exact {
+		_, hostListed = resolveHeaderKey(req.Header, "Host")
 	}
-	fmt.Fprintf(conn.bw, "Host: %s\r\n", host)
+
+	// Host header first (browser behavior)
+	// Exact mode: a listed Host is written at its listed position instead.
+	if !hostListed {
+		fmt.Fprintf(conn.bw, "Host: %s\r\n", requestHost(req))
+	}
 
 	// Connection header second, immediately after Host. Real Chrome emits
 	// "Connection: keep-alive" as the second request header on the HTTP/1.1 wire.
@@ -1169,11 +1174,11 @@ func (t *HTTP1Transport) writeRequest(conn *http1Conn, req *http.Request) error 
 	// anything. HTTP/1.0 would be a different matter, and this writer only
 	// speaks 1.1.
 	connValue := req.Header.Get("Connection")
-	exact := len(req.Header[exactHeadersKey]) > 0
 	if connValue == "" && !exact {
 		connValue = "keep-alive"
 	}
-	if connValue != "" {
+	// Exact mode: a listed Connection is written at its listed position.
+	if connValue != "" && !exact {
 		fmt.Fprintf(conn.bw, "Connection: %s\r\n", connValue)
 	}
 
@@ -1212,6 +1217,14 @@ func (t *HTTP1Transport) writeRequest(conn *http1Conn, req *http.Request) error 
 	}
 
 	return nil
+}
+
+// requestHost returns the Host header value for req.
+func requestHost(req *http.Request) string {
+	if req.Host != "" {
+		return req.Host
+	}
+	return req.URL.Host
 }
 
 // writeChunkedBody writes the body using chunked transfer encoding
@@ -1387,6 +1400,8 @@ func (t *HTTP1Transport) writeHeadersInOrder(w *bufio.Writer, req *http.Request,
 	}
 
 	written := make(map[string]bool)
+	exact := len(req.Header[exactHeadersKey]) > 0
+	hostWritten := false
 
 	// A name may hold more than one slot in the order list. Exact mode gives
 	// every pair its own slot, so "cookie, accept, cookie" has to put one
@@ -1439,12 +1454,18 @@ func (t *HTTP1Transport) writeHeadersInOrder(w *bufio.Writer, req *http.Request,
 		}
 
 		// Skip Host - already written before this function is called
+		// Exact mode: written here once, always with the request's host.
 		if strings.EqualFold(key, "Host") {
+			if exact && !hostWritten {
+				fmt.Fprintf(w, "%s: %s\r\n", key, requestHost(req))
+				hostWritten = true
+			}
 			continue
 		}
 
 		// Skip Connection - already written immediately after Host
-		if strings.EqualFold(key, "Connection") {
+		// Exact mode: written here.
+		if strings.EqualFold(key, "Connection") && !exact {
 			written[canonicalKey] = true
 			continue
 		}
@@ -1540,7 +1561,12 @@ func (t *HTTP1Transport) shouldKeepAlive(req *http.Request, resp *http.Response)
 	}
 
 	// Check request Connection header
-	if strings.EqualFold(req.Header.Get("Connection"), "close") {
+	// Exact mode: in the caller's spelling.
+	key := "Connection"
+	if len(req.Header[exactHeadersKey]) > 0 {
+		key, _ = resolveHeaderKey(req.Header, key)
+	}
+	if v := req.Header[key]; len(v) > 0 && strings.EqualFold(v[0], "close") {
 		return false
 	}
 
