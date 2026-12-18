@@ -853,6 +853,7 @@ func (p *HostPool) dialHappyEyeballs(ctx context.Context, preferredIPs, fallback
 			addr := net.JoinHostPort(ip.String(), p.port)
 			dialer := &net.Dialer{Timeout: perAddrTimeout}
 			transport.SetDialerControl(dialer, &p.preset.TCPFingerprint)
+			transport.ApplyLocalAddrControl(dialer, p.localAddr)
 			if p.localAddr != "" {
 				dialer.LocalAddr = &net.TCPAddr{IP: net.ParseIP(p.localAddr)}
 			}
@@ -1046,6 +1047,7 @@ func (p *HostPool) dialHTTPProxy(ctx context.Context, proxy *proxyConfig) (net.C
 
 	dialer := &net.Dialer{Timeout: p.connectTimeout}
 	transport.SetDialerControl(dialer, &p.preset.TCPFingerprint)
+	transport.ApplyLocalAddrControl(dialer, p.localAddr)
 	if p.localAddr != "" {
 		dialer.LocalAddr = &net.TCPAddr{IP: net.ParseIP(p.localAddr)}
 	}
@@ -1111,6 +1113,7 @@ func (p *HostPool) dialSOCKS5Proxy(ctx context.Context, proxy *proxyConfig) (net
 
 	dialer := &net.Dialer{Timeout: p.connectTimeout}
 	transport.SetDialerControl(dialer, &p.preset.TCPFingerprint)
+	transport.ApplyLocalAddrControl(dialer, p.localAddr)
 	if p.localAddr != "" {
 		dialer.LocalAddr = &net.TCPAddr{IP: net.ParseIP(p.localAddr)}
 	}
