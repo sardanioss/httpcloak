@@ -34,7 +34,10 @@ func SetDialerControl(dialer *net.Dialer, fp *fingerprint.TCPFingerprint) {
 }
 
 // ApplyLocalAddrControl wires freebind onto a net.Dialer that's binding to
-// localAddr. Composes with any pre-existing dialer.Control (e.g. TCP
+// localAddr, and defers the choice of local port from bind() to connect()
+// (IP_BIND_ADDRESS_NO_PORT on Linux) so that many short-lived connections from
+// one source address don't make every bind() search a port range full of
+// TIME-WAIT sockets. Composes with any pre-existing dialer.Control (e.g. TCP
 // fingerprint) so callers don't have to think about ordering. localAddr ==
 // "" is a no-op so the same wiring is safe to call unconditionally.
 //
@@ -51,6 +54,7 @@ func ApplyLocalAddrControl(dialer *net.Dialer, localAddr string) {
 	prev := dialer.Control
 	dialer.Control = func(network, address string, c syscall.RawConn) error {
 		applyFreebind(c)
+		applyBindAddressNoPort(c)
 		if prev != nil {
 			return prev(network, address, c)
 		}
@@ -346,7 +350,8 @@ func ListenUDPWithLocalAddr(network string, localUDPAddr *net.UDPAddr, localAddr
 }
 
 // BuildDialControl returns a Dialer.Control callback that chains TCP
-// fingerprint sockopts with freebind (when localAddr is set). Useful when
+// fingerprint sockopts with freebind and the deferred local port (when
+// localAddr is set; see ApplyLocalAddrControl). Useful when
 // the dialer is owned by another package (proxy/socks5_tcp) that cannot
 // import this package — pass the result via that package's Control field.
 // Returns nil if neither concern applies (no fingerprint, no localAddr).
@@ -358,6 +363,7 @@ func BuildDialControl(fp *fingerprint.TCPFingerprint, localAddr string) func(net
 	return func(network, address string, c syscall.RawConn) error {
 		if localAddr != "" {
 			applyFreebind(c)
+			applyBindAddressNoPort(c)
 		}
 		if fpCtrl != nil {
 			return fpCtrl(network, address, c)
