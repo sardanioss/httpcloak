@@ -113,6 +113,7 @@ func Transport(o Options) *http2.Transport {
 		SettingsOrder:      SettingsOrder(p),
 		DisableCookieSplit: p.H2DisableCookieSplit(),
 		PseudoHeaderOrder:  pseudoOrder,
+		FirstStreamID:      p.H2FirstStreamID(),
 
 		// Chrome 120+ uses RFC 9218 extensible priorities (the priority
 		// header) rather than RFC 7540 PRIORITY frames. StreamWeight 0 means

@@ -345,6 +345,7 @@ resource type.
 |---|---|---|
 | `hpack_representation` | object | Per-header-name override of the HPACK representation: `"incremental"`, `"without"`, `"never"` or `"default"`. Deltas only; browser profiles leave it empty. |
 | `data_frame_max_size` | uint32 | Caps the DATA frame payload this profile sends. Omitted derives it from the client family: 16375 for Chrome, the peer's advertised size otherwise. Chrome's cap exists so header plus payload occupy exactly one TLS record. |
+| `first_stream_id` | uint32 | The ID of the first stream each connection opens; later streams count up from it in steps of two. Must be odd and below 2147483647. Omitted means 1. okhttp starts at 3. `describe` writes it only when the preset sets it. |
 | `preface_ping_idle_ms` | uint32 | When a connection has been idle this long, the next request on it carries a PING alongside. Omitted or `0` sends none. Chrome uses `10000`. |
 | `preface_ping_hang_ms` | uint32 | The companion hang interval. |
 | `idle_ping_ms` | uint32 | Enables a periodic health-check PING, which no browser sends. Omitted or `0` means off, which is what a browser profile wants. |

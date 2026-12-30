@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/sardanioss/net/http2/hpack"
+	"math"
 	"os"
 	"strings"
 
@@ -175,6 +176,10 @@ type HTTP2Spec struct {
 	// from the client family: 16375 for Chrome, the peer's advertised size
 	// otherwise.
 	DataFrameMaxSize *uint32 `json:"data_frame_max_size,omitempty"`
+
+	// FirstStreamID is the ID of the first stream a connection opens. Omitted
+	// means 1. It must be odd and below 2^31-1. okhttp uses 3.
+	FirstStreamID *uint32 `json:"first_stream_id,omitempty"`
 
 	// PrefacePingIdleMs is how long the peer must have been silent before a
 	// request on that connection carries a PING alongside it. Omitted or 0
@@ -541,6 +546,9 @@ func clonePreset(src *Preset) *Preset {
 		if src.H2Config.DataFrameMaxSize != nil {
 			v := *src.H2Config.DataFrameMaxSize
 			h2.DataFrameMaxSize = &v
+		}
+		if src.H2Config.FirstStreamID != nil {
+			h2.FirstStreamID = new(*src.H2Config.FirstStreamID)
 		}
 		if src.H2Config.PrefacePingIdleMs != nil {
 			v := *src.H2Config.PrefacePingIdleMs
@@ -1156,7 +1164,8 @@ func applyHTTP2(p *Preset, spec *HTTP2Spec) error {
 		spec.DisableCookieSplit != nil || spec.PriorityTable != nil ||
 		spec.DataFrameMaxSize != nil || spec.PrefacePingIdleMs != nil ||
 		spec.PrefacePingHangMs != nil || spec.IdlePingMs != nil ||
-		spec.PriorityModel != nil || spec.PriorityOverHTTP1 != nil {
+		spec.PriorityModel != nil || spec.PriorityOverHTTP1 != nil ||
+		spec.FirstStreamID != nil {
 		if p.H2Config == nil {
 			p.H2Config = &H2FingerprintConfig{}
 		}
@@ -1201,6 +1210,9 @@ func applyHTTP2(p *Preset, spec *HTTP2Spec) error {
 		if spec.DataFrameMaxSize != nil {
 			v := *spec.DataFrameMaxSize
 			p.H2Config.DataFrameMaxSize = &v
+		}
+		if spec.FirstStreamID != nil {
+			p.H2Config.FirstStreamID = new(*spec.FirstStreamID)
 		}
 		if spec.PrefacePingIdleMs != nil {
 			v := *spec.PrefacePingIdleMs
@@ -1608,6 +1620,14 @@ func validatePreset(p *Preset, spec *PresetSpec) error {
 				return fmt.Errorf("invalid priority_model: %q (must be chromium/table)", *spec.HTTP2.PriorityModel)
 			}
 		}
+
+		// Even IDs belong to the server, and 2^31-1 leaves no room for a
+		// second stream. Refused here because the HTTP/2 transport would
+		// otherwise refuse every connection instead.
+		if id := spec.HTTP2.FirstStreamID; id != nil && (*id%2 == 0 || *id >= math.MaxInt32) {
+			return fmt.Errorf("invalid first_stream_id: %d (must be odd and below 2147483647)", *id)
+		}
+
 		for dest, rp := range spec.HTTP2.PriorityTable {
 			if rp.Urgency > 7 {
 				return fmt.Errorf("priority_table[%q].urgency %d is out of range (0-7)", dest, rp.Urgency)

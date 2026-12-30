@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`http2.first_stream_id` in JSON presets** (#173): sets the ID of the first HTTP/2 stream a connection opens, for clients that don't start at 1. okhttp, for one, opens its first request on stream 3. The value must be odd and below 2147483647, and anything else is refused when the preset loads. It is inherited through `based_on`, and `describe` writes it only when the preset sets it. Omitted still means 1, so no built-in preset changes.
+
 ## [1.7.4] - 2026-11-15
 
 ### Added
