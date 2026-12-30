@@ -433,6 +433,11 @@ type H2FingerprintConfig struct {
 	// nil means derive it from the client family; see H2DataFrameMaxSize.
 	DataFrameMaxSize *uint32
 
+	// FirstStreamID is the ID of the first stream a connection opens; later
+	// streams count up from it in steps of two. nil means 1. okhttp starts at 3
+	// (Http2Connection.kt). It must be odd and below 2^31-1.
+	FirstStreamID *uint32
+
 	// HPACKRepresentation pins the HPACK representation of individual header
 	// names: "incremental", "without", "never", or "default". It is an OVERRIDE
 	// LAYER, expected to be empty for a browser profile whose base policy is
@@ -841,6 +846,15 @@ func (p *Preset) H2DisableCookieSplit() bool {
 		return *p.H2Config.DisableCookieSplit
 	}
 	return true // conservative single-field fallback; built-in presets set this explicitly
+}
+
+// H2FirstStreamID returns the ID of the first stream a connection opens, 1
+// unless the preset sets another.
+func (p *Preset) H2FirstStreamID() uint32 {
+	if p.H2Config != nil && p.H2Config.FirstStreamID != nil {
+		return *p.H2Config.FirstStreamID
+	}
+	return 1
 }
 
 // H2SettingsOrder returns the explicit H2 SETTINGS frame ID order.

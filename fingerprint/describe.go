@@ -293,6 +293,11 @@ func flattenHTTP2(p *Preset) *HTTP2Spec {
 	out.StreamPriorityMode = &priorityMode
 	disableCookie := p.H2DisableCookieSplit()
 	out.DisableCookieSplit = &disableCookie
+	// Only when set: an unset value resolves to 1 on every preset, so there is
+	// no derived value a round trip could lose.
+	if p.H2Config != nil && p.H2Config.FirstStreamID != nil {
+		out.FirstStreamID = new(*p.H2Config.FirstStreamID)
+	}
 
 	// Emit the RESOLVED values, not just the explicit ones. A Chrome preset
 	// carries 16375 and a 10 second preface ping by family or by factory; if
