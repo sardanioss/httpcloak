@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"time"
 
 	tls "github.com/sardanioss/utls"
@@ -218,6 +219,8 @@ func flattenJA3Extras(e *JA3Extras) *JA3ExtrasSpec {
 		v := e.KeyShareCurves
 		out.KeyShareCurves = &v
 	}
+	out.ECHPayloadLens = slices.Clone(e.ECHPayloadLens)
+	out.ECHAEADs = slices.Clone(e.ECHAEADs)
 	return out
 }
 

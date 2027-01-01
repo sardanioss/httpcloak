@@ -107,7 +107,9 @@ The TLS layer. Two configuration modes that don't mix: a named uTLS ClientHello 
   "cert_compression":   ["brotli", "zlib", "zstd"],
   "permute_extensions": true,
   "record_size_limit":  16385,
-  "key_share_curves":   1
+  "key_share_curves":   1,
+  "ech_payload_lens":   [223],
+  "ech_aeads":          [1, 3]
 }
 ```
 
@@ -127,6 +129,8 @@ The TLS layer. Two configuration modes that don't mix: a named uTLS ClientHello 
 | `permute_extensions` | bool | When true, extension order shuffles per handshake (Chrome 110+ behaviour). |
 | `record_size_limit` | uint16 | TLS extension 28 value. |
 | `key_share_curves` | int | Number of curves to advertise key shares for. `1` for Chrome (X25519MLKEM768 only), `3` for Firefox. |
+| `ech_payload_lens` | uint16[] | Payload lengths for the GREASE `encrypted_client_hello` extension (65037), which a browser sends when it has no ECH configuration for the server. One is drawn for each connection. The length leaves out the 16-byte AEAD tag, so `223` sends 239 bytes. Default `[128]`. JA3 mode only, and only when the `ja3` lists 65037. |
+| `ech_aeads` | uint16[] | AEAD ids for the same extension, one drawn for each connection: `1` is AES-128-GCM, `2` is AES-256-GCM, `3` is ChaCha20-Poly1305. The KDF is always HKDF-SHA256. Default `[1]`; Firefox uses `[1, 3]`. JA3 mode only, as above. |
 
 ### Captured ClientHello mode
 
@@ -218,9 +222,13 @@ The same fields as the top-level shortcuts, nested under one object. Use this fo
   "cert_compression":   ["brotli"],
   "permute_extensions": true,
   "record_size_limit":  16385,
-  "key_share_curves":   1
+  "key_share_curves":   1,
+  "ech_payload_lens":   [223],
+  "ech_aeads":          [1, 3]
 }
 ```
+
+A preset that sets its own `ja3` and none of these fields, in either form, keeps the extras it inherits through `based_on`. Setting any of them replaces all the inherited ones.
 
 ### TLS validation rules
 
@@ -234,8 +242,9 @@ The build step rejects the following combinations:
 - `raw_quic_client_hello` with `quic_client_hello` or `quic_psk_client_hello` in the same spec.
 - `raw_psk_client_hello` without `raw_client_hello`, and `raw_quic_psk_client_hello` without `raw_quic_client_hello`.
 - A `raw_quic_client_hello` or `raw_quic_psk_client_hello` with no `quic_transport_parameters` extension. That is a TCP capture and belongs in `raw_client_hello`. A `quic_transport_parameters` body that does not decode as a parameter list is refused too.
-- `alpn`, `cert_compression`, `record_size_limit` or `permute_extensions` in a `tls` block without `ja3`, whether the hello comes from `client_hello`, from `based_on`, or from a `raw_client_hello` or `raw_quic_client_hello` (which fix them already; `permute_extensions` is allowed there). They are only read alongside `ja3`, so the build refuses them instead of dropping them. `signature_algorithms` is the exception: on the `client_hello` path it overrides the extension on top of the inherited hello.
-- Any top-level TLS extension field (`signature_algorithms`, `delegated_credential_algorithms`, `alpn`, `cert_compression`, `permute_extensions`, `record_size_limit`, `key_share_curves`) next to a `ja3_extras` block. `ja3_extras` replaces them, so put them inside it.
+- `alpn`, `cert_compression`, `record_size_limit`, `ech_payload_lens`, `ech_aeads` or `permute_extensions` in a `tls` block without `ja3`, whether the hello comes from `client_hello`, from `based_on`, or from a `raw_client_hello` or `raw_quic_client_hello` (which fix them already; `permute_extensions` is allowed there). They are only read alongside `ja3`, so the build refuses them instead of dropping them. `signature_algorithms` is the exception: on the `client_hello` path it overrides the extension on top of the inherited hello.
+- Any top-level TLS extension field (`signature_algorithms`, `delegated_credential_algorithms`, `alpn`, `cert_compression`, `permute_extensions`, `record_size_limit`, `key_share_curves`, `ech_payload_lens`, `ech_aeads`) next to a `ja3_extras` block. `ja3_extras` replaces them, so put them inside it.
+- An `ech_payload_lens` entry outside 1 to 16384, or an `ech_aeads` entry other than `1`, `2` or `3`.
 
 ---
 

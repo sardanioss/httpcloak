@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	tls "github.com/sardanioss/utls"
+	"github.com/sardanioss/utls/dicttls"
 )
 
 // JA3Extras provides extension data that JA3 cannot capture.
@@ -18,6 +19,47 @@ type JA3Extras struct {
 	PermuteExtensions             bool
 	RecordSizeLimit               uint16 // default: 0x4001
 	KeyShareCurves                int    // number of curves to send key shares for; 0 = 1 (default)
+
+	// ECHPayloadLens and ECHAEADs shape the GREASE encrypted_client_hello
+	// extension (65037), which a browser sends when it has no ECH configuration
+	// for the server. They have no effect on a JA3 that does not list 65037, or
+	// on a connection that uses real ECH.
+
+	// ECHPayloadLens are the candidate payload lengths, one drawn for each
+	// connection. They leave out the 16-byte AEAD tag, like CandidatePayloadLens
+	// in utls: 223 sends 239 bytes. Empty = 128, which sends 144.
+	ECHPayloadLens []uint16
+
+	// ECHAEADs are the candidate HPKE AEAD ids, one drawn for each connection:
+	// 1 = AES-128-GCM, 2 = AES-256-GCM, 3 = ChaCha20-Poly1305. The KDF is always
+	// HKDF-SHA256. Empty = AES-128-GCM.
+	ECHAEADs []uint16
+}
+
+// maxECHPayloadLen is the longest ECHPayloadLens entry accepted: what one TLS
+// record holds, far above what a browser sends. All extensions of a ClientHello
+// share one uint16 length, which utls does not check, so this has to leave room
+// for the others.
+const maxECHPayloadLen = 1 << 14
+
+// checkECH reports the first ECH value that cannot be sent. utls panics on an
+// unknown AEAD id, and writes a wrong length when a payload does not fit in the
+// ClientHello.
+func (e *JA3Extras) checkECH() error {
+	for _, n := range e.ECHPayloadLens {
+		if n == 0 || n > maxECHPayloadLen {
+			return fmt.Errorf("ech_payload_lens: %d is out of range (1-%d)", n, maxECHPayloadLen)
+		}
+	}
+	for _, id := range e.ECHAEADs {
+		switch id {
+		case dicttls.AEAD_AES_128_GCM, dicttls.AEAD_AES_256_GCM, dicttls.AEAD_CHACHA20_POLY1305:
+		default:
+			return fmt.Errorf("ech_aeads: unknown AEAD id %d (valid: 1 = AES-128-GCM, "+
+				"2 = AES-256-GCM, 3 = ChaCha20-Poly1305)", id)
+		}
+	}
+	return nil
 }
 
 // defaultJA3Extras returns sensible defaults matching modern Chrome.
@@ -48,6 +90,8 @@ func isGREASE(v uint16) bool {
 // Format: TLSVersion,CipherSuites,Extensions,EllipticCurves,PointFormats
 // Fields use dash-separated decimal values.
 // If extras is nil, sensible defaults (matching modern Chrome) are used.
+// Extras with an ECH value that cannot be sent are an error, also when the JA3
+// does not list extension 65037.
 func ParseJA3(ja3 string, extras *JA3Extras) (*tls.ClientHelloSpec, error) {
 	if extras == nil {
 		extras = defaultJA3Extras()
@@ -71,6 +115,9 @@ func ParseJA3(ja3 string, extras *JA3Extras) (*tls.ClientHelloSpec, error) {
 		}
 		if extras.RecordSizeLimit == 0 {
 			extras.RecordSizeLimit = defaults.RecordSizeLimit
+		}
+		if err := extras.checkECH(); err != nil {
+			return nil, fmt.Errorf("ja3: %w", err)
 		}
 	}
 
@@ -334,9 +381,19 @@ func extensionForID(id uint16, extras *JA3Extras, curves []tls.CurveID, pointFor
 		}
 
 	case 65037: // encrypted_client_hello (ECH)
-		// Empty struct — GREASEEncryptedClientHelloExtension auto-generates
-		// cipher suite and payload length when fields are left zero/nil.
-		return &tls.GREASEEncryptedClientHelloExtension{}
+		// GREASEEncryptedClientHelloExtension auto-generates cipher suite and
+		// payload length when fields are left zero/nil.
+		var suites []tls.HPKESymmetricCipherSuite
+		for _, aead := range extras.ECHAEADs {
+			suites = append(suites, tls.HPKESymmetricCipherSuite{
+				KdfId:  dicttls.HKDF_SHA256,
+				AeadId: aead,
+			})
+		}
+		return &tls.GREASEEncryptedClientHelloExtension{
+			CandidateCipherSuites: suites,
+			CandidatePayloadLens:  extras.ECHPayloadLens,
+		}
 
 	case 65281: // renegotiation_info
 		return &tls.RenegotiationInfoExtension{Renegotiation: tls.RenegotiateOnceAsClient}

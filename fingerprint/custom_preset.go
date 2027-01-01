@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"github.com/sardanioss/net/http2/hpack"
 	"os"
+	"slices"
 	"strings"
 
 	tls "github.com/sardanioss/utls"
@@ -123,6 +124,10 @@ type TLSSpec struct {
 	PermuteExtensions *bool   `json:"permute_extensions,omitempty"`
 	RecordSizeLimit   *uint16 `json:"record_size_limit,omitempty"`
 	KeyShareCurves    *int    `json:"key_share_curves,omitempty"` // number of curves to send key shares for; nil/0 = 1
+
+	// The GREASE encrypted_client_hello extension; see JA3Extras.
+	ECHPayloadLens []uint16 `json:"ech_payload_lens,omitempty"` // candidate lengths without the 16-byte AEAD tag
+	ECHAEADs       []uint16 `json:"ech_aeads,omitempty"`        // candidate HPKE AEAD ids: 1, 2 or 3
 }
 
 // JA3ExtrasSpec is the JSON representation of JA3Extras.
@@ -134,6 +139,8 @@ type JA3ExtrasSpec struct {
 	PermuteExtensions             *bool    `json:"permute_extensions,omitempty"`
 	RecordSizeLimit               *uint16  `json:"record_size_limit,omitempty"`
 	KeyShareCurves                *int     `json:"key_share_curves,omitempty"`
+	ECHPayloadLens                []uint16 `json:"ech_payload_lens,omitempty"`
+	ECHAEADs                      []uint16 `json:"ech_aeads,omitempty"`
 }
 
 // HTTP2Spec defines HTTP/2 fingerprint configuration.
@@ -661,6 +668,8 @@ func clonePreset(src *Preset) *Preset {
 			extras.CertCompAlgs = make([]tls.CertCompressionAlgo, len(src.JA3Extras.CertCompAlgs))
 			copy(extras.CertCompAlgs, src.JA3Extras.CertCompAlgs)
 		}
+		extras.ECHPayloadLens = slices.Clone(src.JA3Extras.ECHPayloadLens)
+		extras.ECHAEADs = slices.Clone(src.JA3Extras.ECHAEADs)
 		dst.JA3Extras = &extras
 	}
 
@@ -967,6 +976,11 @@ func buildJA3Extras(spec *JA3ExtrasSpec) (*JA3Extras, error) {
 	if spec.KeyShareCurves != nil {
 		extras.KeyShareCurves = *spec.KeyShareCurves
 	}
+	extras.ECHPayloadLens = slices.Clone(spec.ECHPayloadLens)
+	extras.ECHAEADs = slices.Clone(spec.ECHAEADs)
+	if err := extras.checkECH(); err != nil {
+		return nil, err
+	}
 
 	return extras, nil
 }
@@ -980,8 +994,9 @@ func buildJA3ExtrasFromTLS(spec *TLSSpec) (*JA3Extras, error) {
 	hasPermute := spec.PermuteExtensions != nil
 	hasRSL := spec.RecordSizeLimit != nil
 	hasKSC := spec.KeyShareCurves != nil
+	hasECH := len(spec.ECHPayloadLens) > 0 || len(spec.ECHAEADs) > 0
 
-	if !hasSigAlgs && !hasDCAlgs && !hasALPN && !hasCertComp && !hasPermute && !hasRSL && !hasKSC {
+	if !hasSigAlgs && !hasDCAlgs && !hasALPN && !hasCertComp && !hasPermute && !hasRSL && !hasKSC && !hasECH {
 		return nil, nil
 	}
 
@@ -1017,6 +1032,13 @@ func buildJA3ExtrasFromTLS(spec *TLSSpec) (*JA3Extras, error) {
 	}
 	if hasKSC {
 		extras.KeyShareCurves = *spec.KeyShareCurves
+	}
+	if hasECH {
+		extras.ECHPayloadLens = slices.Clone(spec.ECHPayloadLens)
+		extras.ECHAEADs = slices.Clone(spec.ECHAEADs)
+		if err := extras.checkECH(); err != nil {
+			return nil, err
+		}
 	}
 
 	return extras, nil
@@ -1523,6 +1545,8 @@ func validatePreset(p *Preset, spec *PresetSpec) error {
 				{"permute_extensions", spec.TLS.PermuteExtensions != nil},
 				{"record_size_limit", spec.TLS.RecordSizeLimit != nil},
 				{"key_share_curves", spec.TLS.KeyShareCurves != nil},
+				{"ech_payload_lens", len(spec.TLS.ECHPayloadLens) > 0},
+				{"ech_aeads", len(spec.TLS.ECHAEADs) > 0},
 			} {
 				if f.set {
 					ignored = append(ignored, f.name)
@@ -1562,6 +1586,12 @@ func validatePreset(p *Preset, spec *PresetSpec) error {
 			}
 			if spec.TLS.RecordSizeLimit != nil {
 				ignored = append(ignored, "record_size_limit")
+			}
+			if len(spec.TLS.ECHPayloadLens) > 0 {
+				ignored = append(ignored, "ech_payload_lens")
+			}
+			if len(spec.TLS.ECHAEADs) > 0 {
+				ignored = append(ignored, "ech_aeads")
 			}
 			if spec.TLS.PermuteExtensions != nil && !hasCapture {
 				ignored = append(ignored, "permute_extensions")

@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`ech_payload_lens` and `ech_aeads` describe the GREASE ECH extension of a JA3 preset**: a JA3 can list extension 65037, the fake `encrypted_client_hello` a browser sends when it has no ECH configuration for a server, but not what is in it, so every JA3 sent a 144-byte payload and AES-128-GCM. Each of the two new keys takes a list, and one entry is drawn for each connection. They go next to `ja3` in the `tls` block or inside `ja3_extras`, and in Go they are `ECHPayloadLens` and `ECHAEADs` on `fingerprint.JA3Extras`. A length leaves out the 16-byte AEAD tag, so `223` sends 239 bytes. A length of 0 or above 16384, or an unknown AEAD id, is refused when the preset loads and by `ParseJA3`. A JA3 without them sends what it sent before.
+
+### Fixed
+
+- **`firefox-148` sends the GREASE ECH extension that Firefox 148 sends**: Firefox puts 239 bytes in it (more only when the server name is very long) and picks AES-128-GCM or ChaCha20-Poly1305 at random for each connection. The preset sent 144 bytes, a length Firefox 148 does not send, and always AES-128-GCM. `firefox-latest` and the per-platform names change with it. So does a preset based on `firefox-148` that sets its own `ja3` and no extras, because it inherits the extras of `firefox-148`. Any other JA3, including one passed to `WithCustomFingerprint`, sends what it sent before.
+
 ## [1.7.4] - 2026-11-15
 
 ### Added

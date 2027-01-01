@@ -1524,6 +1524,9 @@ func Firefox148() *Preset {
 			},
 			RecordSizeLimit: 0x4001,
 			KeyShareCurves:  3, // Firefox sends key shares for X25519MLKEM768, X25519, P-256
+			// tls13_MaybeGreaseEch in NSS. Firefox 155 and newer pad to 224.
+			ECHPayloadLens: []uint16{223},  // +16: 239
+			ECHAEADs:       []uint16{1, 3}, // AES-128-GCM, ChaCha20-Poly1305
 		},
 		UserAgent: firefoxUA,
 		Headers: map[string]string{
