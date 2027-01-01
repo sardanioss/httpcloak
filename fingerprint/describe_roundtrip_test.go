@@ -82,6 +82,7 @@ func TestDescribeRoundTripsEveryPreset(t *testing.T) {
 			"TrustAnchors":            {orig.TrustAnchors, clone.TrustAnchors},
 			"QUICTrustAnchorShuffle":  {orig.QUICTrustAnchorShuffle, clone.QUICTrustAnchorShuffle},
 			"JA3":                     {orig.JA3, clone.JA3},
+			"JA3Extras":               {orig.JA3Extras, clone.JA3Extras},
 			"UserAgent":               {orig.UserAgent, clone.UserAgent},
 			"HeaderOrder":             {orig.HeaderOrder, clone.HeaderOrder},
 			"SupportHTTP3":            {orig.SupportHTTP3, clone.SupportHTTP3},
